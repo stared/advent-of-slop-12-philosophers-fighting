@@ -1,3 +1,4 @@
+import { wrap } from './dialogue';
 import { experiment } from './experiments';
 import '@fontsource/press-start-2p/latin-400.css';
 import { lettering } from './letters';
@@ -9,7 +10,7 @@ import { fights, type Move } from './fights';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML =
-  '<canvas aria-label="Mortal Qualia. You play as Daniel Dennett on the left."></canvas><div class="sr" aria-live="polite"></div><button aria-label="Toggle sound"></button><button aria-label="Restart game"></button><button></button><button></button><button></button>';
+  '<canvas aria-label="Mortal Qualia. You play as Daniel Dennett on the left."></canvas><div class="sr" aria-live="polite"></div><button aria-label="Toggle sound"></button><button aria-label="Restart game"></button><button></button><button></button>';
 const canvas = app.querySelector('canvas')!,
   c = canvas.getContext('2d')!;
 const buttons = [...app.querySelectorAll('button')];
@@ -20,6 +21,10 @@ let width = 320,
   small = false,
   top = 20;
 let endMenu = false;
+function choiceRow(i: number) {
+  const h = small ? 40 : 25;
+  return { y: (small ? 179 : 147) + (endMenu ? Math.floor(h / 2) : i * h), h };
+}
 function resize() {
   small = innerWidth < 660;
   width = small ? Math.max(196, Math.min(220, Math.floor(innerWidth / 4) * 2)) : 320;
@@ -42,8 +47,10 @@ function resize() {
   }
   area(0, 0, 0, 21, top);
   area(1, width - 21, 0, 21, top);
-  for (let i = 0; i < 3; i++)
-    area(i + 2, 0, (small ? 176 : 146) + (i + (endMenu ? 1 : 0)) * (small ? 29 : 17), width, small ? 29 : 17);
+  choices.forEach((_, i) => {
+    const { y, h } = choiceRow(i);
+    area(i + 2, 0, y, width, h);
+  });
 }
 resize();
 window.addEventListener('resize', resize);
@@ -116,22 +123,19 @@ let stage = 0,
   selected = 0,
   shownAt = 0,
   reply = '',
+  dennettSpeaking = false,
   busy = false;
 type Attack = {
   time: number;
   contact: number;
   answer: number;
+  closing: number;
   move: Move;
 };
 let swing: Attack | undefined;
 let scene = backdrop(fights[0]!.name);
 let fruit: 'apple' | 'banana' | undefined;
 let bookDown = false;
-const used = new Set<number>();
-const available = (i: number) => {
-  const move = current().moves[i]!;
-  return used.has(i) ? undefined : move;
-};
 const fight = () => fights[stage]!;
 const current = () => fight().beats[beat]!;
 const over = () => hp === 0 || enemy === 0;
@@ -140,16 +144,15 @@ const intermission = 2100;
 function lines() {
   if (advancing()) return [];
   if (over()) return [hp === 0 ? 'Retry fight' : 'Play again'];
-  return current().moves.map((m, i) => available(i)?.label ?? m.label);
+  return current().map((m) => m.label);
 }
-const speech = () => reply || current().line;
+const speech = () => reply || fight().opening;
 let continued = false;
 function present() {
-  continued = !!swing && over() && !reduced.matches;
+  continued = !!swing && !reduced.matches;
   shownAt = performance.now();
   busy = false;
   swing = undefined;
-  if (over()) used.clear();
   if (advancing()) {
     const win = shownAt;
     setTimeout(() => {
@@ -157,9 +160,17 @@ function present() {
     }, intermission);
   }
   selected = 0;
-  while (!over() && !available(selected)) selected++;
   app.querySelector('.sr')!.textContent =
-    fight().name + ': ' + speech() + ' Dennett ' + hp + ', ' + fight().name + ' ' + enemy + '.';
+    (dennettSpeaking ? 'Dennett' : fight().name) +
+    ': ' +
+    speech() +
+    ' Dennett ' +
+    hp +
+    ', ' +
+    fight().name +
+    ' ' +
+    enemy +
+    '.';
   const labels = lines();
   if (endMenu !== over()) {
     endMenu = over();
@@ -167,7 +178,6 @@ function present() {
   }
   choices.forEach((b, i) => {
     b.hidden = !labels[i];
-    b.disabled = !over() && !available(i);
     b.textContent = labels[i] || '';
   });
 }
@@ -178,7 +188,7 @@ function start(level: number) {
   beat = 'open';
   hp = enemy = 3;
   reply = '';
-  used.clear();
+  dennettSpeaking = false;
   scene = backdrop(fight().name);
   present();
 }
@@ -205,46 +215,45 @@ function choose(i: number) {
     start(hp === 0 ? stage : 0);
     return;
   }
-  const move = available(i);
+  const move = current()[i];
   if (!move) return;
   selected = i;
   busy = true;
-  const read = move.prop
-    ? move.prop === 'echo'
-      ? 850
-      : ['punch', 'book', 'banana', 'apple'].includes(move.prop)
-        ? 330
-        : 650
-    : Math.max(740, 42 * move.label.length);
   const target = move.target;
   const response = move.reply;
-  // Let the player read the line that earns a hit before removing the heart.
-  const answer = read;
-  const contact = read + response.length * 13 + 80;
-  const action: Attack = (swing = { move, time: performance.now(), contact, answer });
+  const answer = reduced.matches
+    ? 0
+    : move.prop && move.prop !== 'echo'
+      ? 550
+      : Math.max(850, 38 * move.label.length);
+  // A winning exchange gives the opponent time to defend the claim before Dennett replies.
+  const closing = move.finisher ? answer + Math.max(1500, response.length * 41) : Infinity;
+  const lastLine = move.finisher ?? response;
+  const contact = (move.finisher ? closing : answer) + (reduced.matches ? 0 : lastLine.length * 13 + 80);
+  const action: Attack = (swing = { move, time: performance.now(), contact, answer, closing });
   const after = (ms: number, fn: () => void) =>
-    setTimeout(
-      () => {
-        if (swing === action) fn();
-      },
-      reduced.matches ? 0 : ms,
-    );
+    setTimeout(() => {
+      if (swing === action) fn();
+    }, ms);
   const punch = move.prop === 'punch';
   if (punch) tone(95, 480, 0.26);
   else if (move.prop === 'echo') tone(1350, 420, 0.28);
   else if (move.prop === 'scan') tone(140, 920, 0.58);
   else tone(310, 255, 0.07);
   after(answer, () => {
-    if (move.next) {
-      beat = move.next;
-      used.clear();
-    }
+    if (move.next) beat = move.next;
     reply = response;
     if (move.prop === 'apple' || move.prop === 'banana') fruit = move.prop;
-    if (punch || move.prop === 'book') bookDown = true;
-    if (target === 'player') used.add(i);
+    if (punch) bookDown = true;
     app.querySelector('.sr')!.textContent = fight().name + ': ' + response;
   });
+  const finisher = move.finisher;
+  if (finisher)
+    after(closing, () => {
+      reply = finisher;
+      dennettSpeaking = true;
+      app.querySelector('.sr')!.textContent = 'Dennett: ' + finisher;
+    });
   after(contact, () => {
     if (target === 'player') hp--;
     else enemy--;
@@ -258,10 +267,9 @@ function choose(i: number) {
     () => {
       if (swing !== action) return;
       if (over()) tone(hp ? 360 : 210, hp ? 850 : 55, 0.45);
-      if (!over()) reply = '';
       present();
     },
-    (reduced.matches ? 0 : contact) + 1100,
+    contact + (reduced.matches ? 60 : 540),
   );
 }
 choices.forEach((b, i) => {
@@ -275,13 +283,11 @@ choices.forEach((b, i) => {
 });
 document.addEventListener('keydown', (e) => {
   if (advancing() || e.repeat || e.metaKey || e.ctrlKey || e.altKey || busy) return;
-  if (['1', '2', '3'].includes(e.key)) choose(Number(e.key) - 1);
+  if (['1', '2'].includes(e.key)) choose(Number(e.key) - 1);
   if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     const n = lines().length;
-    do {
-      selected = (selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-    } while (!over() && !available(selected));
+    selected = (selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
     choices[selected]!.focus();
     tone(450, 400, 0.04);
   }
@@ -453,9 +459,9 @@ function arena(now: number) {
     const y = 77 - ((j * 11 + Math.floor(t / 180)) % 47);
     rect('#e2d4b8', x, y, 1, 1);
   }
-  if (fight().name !== 'Mary' || attack?.move.prop === 'book' || bookDown) {
+  if (fight().name !== 'Searle' && fight().name !== 'Mary') {
     rect('#221e1b', bookX, 28, 6, 12);
-    fallingBook(bookX, attack?.move.prop === 'book' ? age : punch ? elapsed : bookDown ? Infinity : 0);
+    fallingBook(bookX, punch ? elapsed : bookDown ? Infinity : 0);
   }
   experiment(c, fight().name, beat, t, attack?.move.prop, age);
   fighter(c, -d, 0);
@@ -485,14 +491,13 @@ function arena(now: number) {
 }
 function bubble(line: string, right: boolean, age: number) {
   const limit = Math.floor((width - 36) / 6);
-  const cut = line.length > limit ? line.lastIndexOf(' ', limit) : line.length;
-  const rows = cut < line.length ? [line.slice(0, cut), line.slice(cut + 1)] : [line];
+  const rows = wrap(line, limit);
   const w = Math.max(...rows.map((s) => s.length)) * 6 + 16;
   const h = rows.length * 12 + 8;
   const dir = right ? 1 : -1;
   const tip = width / 2 + dir * (small ? 49 : 72);
   const x = Math.max(6, Math.min(width - w - 6, tip - Math.round(w / 2) - dir * 10));
-  const y = top + (small ? 40 : 26) - h;
+  const y = Math.max(top, top + (small ? 40 : 26) - h);
   for (let j = 0; j < h; j++) {
     const edgeDistance = Math.min(j, h - j - 1);
     const pad = [7, 4, 2, 2, 1, 1, 1][edgeDistance] ?? 0;
@@ -512,30 +517,28 @@ function bubble(line: string, right: boolean, age: number) {
 }
 function menu(now: number) {
   const age = reduced.matches ? Number.MAX_SAFE_INTEGER : now - shownAt;
-  const m = small ? 176 : 146,
-    h = small ? 29 : 17;
   if (swing) {
     const elapsed = now - swing.time;
     if (elapsed < swing.answer) {
-      if (!swing.move.prop) bubble(swing.move.label, false, elapsed);
+      if (!swing.move.prop || swing.move.prop === 'echo') bubble(swing.move.label, false, elapsed);
       return;
     }
-    bubble(speech(), true, elapsed - swing.answer);
+    bubble(speech(), !dennettSpeaking, elapsed - (dennettSpeaking ? swing.closing : swing.answer));
     return;
   }
   const line = speech();
-  bubble(line, true, continued ? Infinity : age);
+  bubble(line, !dennettSpeaking, continued ? Infinity : age);
   const labels = lines();
   labels.forEach((label, i) => {
     if (age < (continued ? 0 : Math.min(350, line.length * 12)) + i * 65) return;
-    const yy = m + h * (i + (over() ? 1 : 0)),
-      active = selected === i,
-      off = !over() && !available(i);
-    const ty = yy + Math.floor((h - 15) / 2);
+    const { y, h } = choiceRow(i);
+    const active = selected === i;
+    const rows = wrap(label, Math.floor((width - 34) / 6));
+    const ty = y + Math.floor((h - 15 - (rows.length - 1) * 12) / 2);
     if (active)
       for (let j = 0; j < 5; j++) rect(player, 5 + j + Math.floor((age / 300) % 2), ty + 3 + j, 1, 9 - 2 * j);
-    text(String(i + 1), 15, ty + 4, off ? '#766e61' : active ? player : edge, 8);
-    text(label, 30, ty, off ? '#898172' : active ? player : paper, 0);
+    text(String(i + 1), 15, ty + 4, active ? player : edge, 8);
+    rows.forEach((row, j) => text(row, 30, ty + j * 12, active ? player : paper, 0));
   });
 }
 let last = 0;

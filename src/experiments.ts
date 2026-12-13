@@ -17,7 +17,7 @@ export function experiment(
   if (name === 'Nagel') {
     const ping = prop === 'echo' && age < 850;
     const dive = ping ? Math.sin((Math.PI * age) / 850) : 0;
-    const searching = beat === 'limit';
+    const searching = beat === 'ears' || beat === 'mapEcho';
     const x = Math.round(Math.sin(t / 440) * (searching ? 11 : 5)),
       y = Math.round(50 + 3 * Math.sin(t / 230) + dive * 24 + (searching ? 7 : 0));
     if (ping)
@@ -43,8 +43,6 @@ export function experiment(
     }
     c.restore();
   } else if (name === 'Searle') {
-    const camera = beat === 'rules' || beat === 'simulation';
-    const flame = beat === 'simulation' || prop === 'fire';
     const slide = prop === 'letter' ? Math.round(Math.max(0, 1 - age / 650) * 32) : 0;
     box(ink, -18, 77, 36, 22);
     box('#72533d', -17, 78, 34, 19);
@@ -58,20 +56,14 @@ export function experiment(
         if (v === '1') box('#842f25', i * 2 - 7 - slide, 65 + j * 2, 2, 2);
       }),
     );
-    if (camera) {
-      box(ink, 8, 58, 3, 19);
-      box(ink, 1, 51, 17, 12);
-      box('#68675e', 2, 52, 15, 9);
-      box(ink, -2, 53, 6, 8);
-      box('#aed7da', -1, 54, 2, 4);
-      box('#dc6d43', 13, 54, 2, 2);
-    }
-    if (flame) {
-      for (let i = -5; i <= 5; i++) {
-        const h = 14 - Math.abs(i) * 2 + Math.round(Math.sin(t / 90 + i) * 2);
-        box('#c75429', i - 12, 62 - h, 1, h);
-        if (h > 6) box('#ffce61', i - 12, 68 - h, 1, h - 6);
-      }
-    }
+    // The rulebook and the letter are separate objects.
+    const x = 10,
+      y = 62;
+    box(ink, x, y, 13, 16);
+    box('#76392c', x + 1, y + 1, 11, 14);
+    box('#d1a063', x + 2, y + 1, 1, 13);
+    box('#ebd6ac', x + 2, y + 13, 10, 2);
+    box('#e3b46d', x + 5, y + 4, 5, 1);
+    box('#e3b46d', x + 6, y + 6, 3, 1);
   }
 }

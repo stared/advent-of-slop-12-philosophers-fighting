@@ -1,59 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { wrap } from '../src/dialogue.ts';
 import { fights } from '../src/fights.ts';
+
 function checkText(text, choice = false) {
   assert.match(text, /^[A-Za-z ?!.,’“”]+$/);
-  if (choice) assert.ok(text.length <= 27, text);
-  const limit = 26;
-  const split = text.lastIndexOf(' ', limit);
-  if (text.length > limit) assert.ok(split > 0 && text.length - split - 1 <= limit, text);
+  assert.ok(wrap(text, 26).length <= 3, text);
+  assert.ok(wrap(text, 47).length <= 2, text);
+  if (choice) {
+    assert.ok(wrap(text, 27).length <= 2, text);
+    assert.ok(text.length <= 47, text);
+  }
 }
 
 for (const fight of fights)
-  test(fight.name + ' always deals one hit per choice and ends in three to five turns', () => {
-    const reached = new Set(),
-      visited = new Set();
+  test(fight.name + ' gives two fresh choices after hits and counters until knockout', () => {
+    const reached = new Set();
+    checkText(fight.opening);
     let losses = 0,
       wins = 0;
-    function visit(id, hp = 3, enemy = 3, spent = []) {
-      const key = [id, hp, enemy, ...spent].join('/');
-      if (visited.has(key)) return;
-      const beat = fight.beats[id];
-      assert.ok(beat, id);
+    function visit(id, hp, enemy, history, offered) {
+      const moves = fight.beats[id];
+      assert.ok(moves, id);
       reached.add(id);
-      checkText(beat.line);
-      const moves = beat.moves.map((move, i) => (spent.includes(i) ? undefined : move));
-      assert.ok(
-        moves.some((m) => m?.target === 'opponent'),
-        'No viable reply to ' + beat.line,
-      );
-      for (const [i, m] of moves.entries()) {
-        if (!m) continue;
-        checkText(m.label, true);
-        checkText(m.reply);
-        const target = m.target;
-        assert.ok(['player', 'opponent'].includes(target));
-        assert.ok(hp + enemy >= 2 && hp + enemy <= 6);
-        if (target === 'player') {
-          assert.equal(m.next, undefined);
-          if (hp === 1) losses++;
-          else visit(id, hp - 1, enemy, [...spent, i]);
+      assert.deepEqual(moves.map((m) => m.target).sort(), ['opponent', 'player']);
+      const labels = moves.map((m) => m.label);
+      assert.notEqual(labels[0], labels[1]);
+      for (const move of moves) {
+        checkText(move.label, true);
+        checkText(move.reply);
+        assert.ok(!offered.includes(move.label), 'Stale choice: ' + move.label);
+        assert.ok(!history.includes(move.reply), 'Repeated reply: ' + move.reply);
+        const h = hp - Number(move.target === 'player');
+        const e = enemy - Number(move.target === 'opponent');
+        const transcript = [...history, move.label, move.reply];
+        assert.equal(Boolean(move.finisher), e === 0, 'Only the last hit has a closing line');
+        if (move.finisher) {
+          checkText(move.finisher);
+          assert.ok(!transcript.includes(move.finisher));
+        }
+        if (h && e) {
+          assert.ok(move.next, transcript.join('\n'));
+          visit(move.next, h, e, transcript, [...offered, ...labels]);
         } else {
-          if (enemy === 1) {
-            assert.equal(m.next, undefined);
-            wins++;
-          } else visit(m.next, hp, enemy - 1);
+          assert.equal(move.next, undefined);
+          const turns = (transcript.length - 1) / 2;
+          assert.ok(turns >= 3 && turns <= 5);
+          if (e === 0) wins++;
+          else losses++;
+          if (process.env.SHOW_FIGHTS)
+            console.log(fight.name, [...transcript, move.finisher].filter(Boolean).join('\n'));
         }
       }
-      visited.add(key);
     }
-    visit('open');
+    visit('open', 3, 3, [fight.opening], []);
     assert.equal(reached.size, Object.keys(fight.beats).length);
-    assert.ok(losses > 0 && wins > 0);
+    assert.deepEqual([wins, losses], [10, 10]);
   });
-test('The cogito is a challenge. The reply determines the hit.', () => {
-  const { thinker } = fights[0].beats;
-  assert.equal(thinker.line, 'I think, therefore I am.');
-  assert.equal(thinker.moves[2].target, 'opponent');
-  assert.equal(thinker.moves[1].target, 'player');
-});

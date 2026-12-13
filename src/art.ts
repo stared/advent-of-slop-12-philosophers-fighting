@@ -1,5 +1,5 @@
 // Dark oak, leaded glass and a distant skyline.
-export function backdrop(stage: number) {
+export function backdrop(name: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 240;
@@ -32,9 +32,9 @@ export function backdrop(stage: number) {
     const left = center - 34;
     rect(oak, left - 4, -16, 76, 103);
     rect('#1f2020', left - 1, -16, 70, 99);
-    rect(stage === 2 ? '#687c85' : '#8a9491', left, -16, 68, 95);
-    rect(stage === 2 ? '#9ca8a7' : '#beb9a6', left, 43, 68, 36);
-    rect(stage === 2 ? '#bdc1b6' : '#dfcba6', left, 54, 68, 25);
+    rect(name === 'Chalmers' ? '#687c85' : '#8a9491', left, -16, 68, 95);
+    rect(name === 'Chalmers' ? '#9ca8a7' : '#beb9a6', left, 43, 68, 36);
+    rect(name === 'Chalmers' ? '#bdc1b6' : '#dfcba6', left, 54, 68, 25);
     for (let i = 0; i < 15; i++) rect('#a6a99d', left + random(47), 30 + random(20), 5 + random(16), 1);
     for (let x = left; x < left + 68; x += 4) {
       const h = random(9) + 6;
@@ -46,6 +46,16 @@ export function backdrop(stage: number) {
       for (let j = 0; j < 14; j++)
         rect('#646f6f', x + Math.floor(j / 3), 59 - j, 9 - 2 * Math.floor(j / 3), 1);
       for (const i of [2, 6]) rect('#bdb9a4', x + i, 62, 1, 4);
+    }
+    if (name === 'Nagel') {
+      rect('#233144', left, -16, 68, 95);
+      rect('#37465a', left, 52, 68, 27);
+      for (let j = 0; j < 39; j++) rect('#d5ccb2', left + random(68), random(70), 1, 1);
+      if (center === 160) {
+        rect('#e7dcb6', center - 12, 32, 8, 7);
+        rect('#e7dcb6', center - 11, 31, 6, 9);
+        rect('#233144', center - 9, 30, 6, 8);
+      }
     }
     for (let x = left; x <= left + 68; x += 17) {
       rect('#373435', x, -16, 2, 97);
@@ -92,9 +102,9 @@ export function fighter(c: CanvasRenderingContext2D, x: number, kind: number) {
     shade = '#a6a69e',
     skin = '#e1b48f',
     blush = '#a76e52';
-  const dark = ['#23333e', '#321f20', '#3b3540', '#272f28'][kind]!;
-  const mid = ['#466276', '#663b32', '#635365', '#4e594d'][kind]!;
-  const light = ['#92aaba', '#ac7358', '#b8a89b', '#98a291'][kind]!;
+  const dark = ['#23333e', '#321f20', '#696e70', '#272f28', '#443932', '#202733'][kind]!;
+  const mid = ['#466276', '#663b32', '#c2c2b9', '#4e594d', '#887155', '#384c61'][kind]!;
+  const light = ['#92aaba', '#ac7358', '#f4f3e7', '#98a291', '#c3ab84', '#748693'][kind]!;
   const box = (color: string, x: number, y: number, w: number, h: number) => rect(color, x, -y, w, h);
   // Filled stepped polygons keep all diagonal edges aligned to pixels.
   function shape(color: string, ...points: number[]) {
@@ -112,7 +122,7 @@ export function fighter(c: CanvasRenderingContext2D, x: number, kind: number) {
     }
   }
   const hair = kind === 0 ? white : kind === 2 ? '#5d3328' : '#241e1b';
-  if (kind === 1 || kind === 2) {
+  if (kind === 1) {
     shape(ink, -8, 44, -34, 11, -11, 7, 2, 34);
     shape(dark, -8, 40, -31, 12, -14, 10, 1, 35);
     shape(mid, -9, 39, -28, 13, -21, 15, -9, 24);
@@ -198,6 +208,29 @@ export function fighter(c: CanvasRenderingContext2D, x: number, kind: number) {
     box('#9fadae', 1, 52, 5, 2);
     box(white, 1, 52, 2, 2);
     box(ink, 3, 44, 4, 1);
+  } else if (kind === 4 || kind === 5) {
+    shape(ink, -13, 50, -14, 57, -8, 63, -1, 62, -4, 52, -6, 44, -11, 43);
+    shape(shade, -12, 50, -13, 57, -7, 62, -2, 61, -5, 52, -6, 45, -11, 44);
+    box(white, -11, 56, 4, 6);
+    box(ink, 2, 53, 6, 1);
+    box(white, 3, 52, 5, 2);
+    box(ink, 6, 52, 2, 2);
+    box(ink, 3, 44, 5, 1);
+    if (kind === 4) {
+      shape(ink, -13, 57, -9, 64, 3, 66, 10, 62, 7, 56, -4, 58, -8, 52);
+      shape('#95918a', -12, 57, -8, 63, 3, 65, 9, 62, 6, 58, -5, 59, -9, 53);
+      shape('#d3cec1', -9, 60, -5, 63, 4, 64, 7, 62, 0, 62);
+      box(ink, -6, 53, 16, 1);
+      box(ink, 0, 53, 1, 5);
+      box(ink, 1, 49, 7, 1);
+      box(ink, 8, 53, 1, 4);
+      box('#795236', 1, 41, 3, 8);
+    } else {
+      shape(white, -12, 57, -8, 62, -2, 61, -6, 57, -7, 51);
+      box(blush, 0, 56, 7, 1);
+      box(white, 0, 54, 8, 1);
+      shape('#9b4239', 0, 41, 5, 41, 3, 38, 5, 30, 2, 33, 2, 38);
+    }
   } else {
     shape(
       ink,

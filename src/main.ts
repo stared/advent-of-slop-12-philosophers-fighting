@@ -1,3 +1,4 @@
+import { experiment } from './experiments';
 import '@fontsource/press-start-2p/latin-400.css';
 import { lettering } from './letters';
 import './style.css';
@@ -123,7 +124,7 @@ type Attack = {
   move: Move;
 };
 let swing: Attack | undefined;
-let scene = backdrop(0);
+let scene = backdrop(fights[0]!.name);
 let fruit: 'apple' | 'banana' | undefined;
 let bookDown = false;
 const used = new Set<number>();
@@ -178,7 +179,7 @@ function start(level: number) {
   hp = enemy = 3;
   reply = '';
   used.clear();
-  scene = backdrop(stage);
+  scene = backdrop(fight().name);
   present();
 }
 buttons[1]!.onclick = () => start(0);
@@ -208,7 +209,13 @@ function choose(i: number) {
   if (!move) return;
   selected = i;
   busy = true;
-  const read = move.prop ? (move.prop === 'scan' ? 650 : 330) : Math.max(740, 42 * move.label.length);
+  const read = move.prop
+    ? move.prop === 'echo'
+      ? 850
+      : ['punch', 'book', 'banana', 'apple'].includes(move.prop)
+        ? 330
+        : 650
+    : Math.max(740, 42 * move.label.length);
   const target = damage(move);
   const response = move.concession ?? move.counter;
   // Let the player read the line that earns a hit before removing the heart.
@@ -224,6 +231,7 @@ function choose(i: number) {
     );
   const punch = move.prop === 'punch';
   if (punch) tone(95, 480, 0.26);
+  else if (move.prop === 'echo') tone(1350, 420, 0.28);
   else if (move.prop === 'scan') tone(140, 920, 0.58);
   else tone(310, 255, 0.07);
   after(answer, () => {
@@ -445,15 +453,16 @@ function arena(now: number) {
     const y = 77 - ((j * 11 + Math.floor(t / 180)) % 47);
     rect('#e2d4b8', x, y, 1, 1);
   }
-  if (stage !== 1 || attack?.move.prop === 'book' || bookDown) {
+  if (fight().name !== 'Mary' || attack?.move.prop === 'book' || bookDown) {
     rect('#221e1b', bookX, 28, 6, 12);
     fallingBook(
       bookX,
       attack?.move.prop === 'book' ? age : punch && !attack.move.counter ? elapsed : bookDown ? Infinity : 0,
     );
   }
+  experiment(c, fight().name, beat, t, attack?.move.prop, age);
   fighter(c, -d, 0);
-  fighter(c, d, stage + 1);
+  fighter(c, d, fight().portrait);
   if (attack) {
     const move = attack.move;
     if (move.prop === 'scan' && elapsed < 25) traces(c, age);
@@ -461,7 +470,7 @@ function arena(now: number) {
     if (target || punch) impact(c, d, elapsed, target === 'player', punch || over());
   }
   c.restore();
-  if (stage === 1) {
+  if (fight().name === 'Mary') {
     const pixels = c.getImageData(0, top, width, height - top),
       p = pixels.data;
     for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i]! + p[i + 1]! + p[i + 2]!) / 3;

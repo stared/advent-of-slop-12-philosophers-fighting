@@ -5,7 +5,7 @@ import './style.css';
 import { backdrop, fighter } from './art';
 import { impact, traces } from './impact';
 
-import { damage, fights, type Move } from './fights';
+import { fights, type Move } from './fights';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML =
@@ -130,7 +130,7 @@ let bookDown = false;
 const used = new Set<number>();
 const available = (i: number) => {
   const move = current().moves[i]!;
-  return used.has(i) ? move.comeback : move;
+  return used.has(i) ? undefined : move;
 };
 const fight = () => fights[stage]!;
 const current = () => fight().beats[beat]!;
@@ -145,7 +145,7 @@ function lines() {
 const speech = () => reply || current().line;
 let continued = false;
 function present() {
-  continued = !!swing && !swing.move.concession && !reduced.matches;
+  continued = !!swing && over() && !reduced.matches;
   shownAt = performance.now();
   busy = false;
   swing = undefined;
@@ -156,7 +156,7 @@ function present() {
       if (shownAt === win && advancing()) start(stage + 1);
     }, intermission);
   }
-  selected = !over() && used.has(selected) && available(selected) ? selected : 0;
+  selected = 0;
   while (!over() && !available(selected)) selected++;
   app.querySelector('.sr')!.textContent =
     fight().name + ': ' + speech() + ' Dennett ' + hp + ', ' + fight().name + ' ' + enemy + '.';
@@ -216,11 +216,11 @@ function choose(i: number) {
         ? 330
         : 650
     : Math.max(740, 42 * move.label.length);
-  const target = damage(move);
-  const response = move.concession ?? move.counter;
+  const target = move.target;
+  const response = move.reply;
   // Let the player read the line that earns a hit before removing the heart.
   const answer = read;
-  const contact = read + (response ? response.length * 13 + 80 : 0);
+  const contact = read + response.length * 13 + 80;
   const action: Attack = (swing = { move, time: performance.now(), contact, answer });
   const after = (ms: number, fn: () => void) =>
     setTimeout(
@@ -239,16 +239,16 @@ function choose(i: number) {
       beat = move.next;
       used.clear();
     }
-    reply = response ?? '';
+    reply = response;
     if (move.prop === 'apple' || move.prop === 'banana') fruit = move.prop;
     if (punch || move.prop === 'book') bookDown = true;
-    if (move.counter) used.add(i);
-    if (move.concession) app.querySelector('.sr')!.textContent = fight().name + ': ' + move.concession;
+    if (target === 'player') used.add(i);
+    app.querySelector('.sr')!.textContent = fight().name + ': ' + response;
   });
   after(contact, () => {
     if (target === 'player') hp--;
-    if (target === 'opponent') enemy--;
-    if (target || punch) impactSound(punch || over());
+    else enemy--;
+    impactSound(punch || over());
   });
   if (punch) {
     after(contact + 395, () => tone(95, 38, 0.07));
@@ -258,10 +258,10 @@ function choose(i: number) {
     () => {
       if (swing !== action) return;
       if (over()) tone(hp ? 360 : 210, hp ? 850 : 55, 0.45);
-      if (move.concession && move.next) reply = '';
+      if (!over()) reply = '';
       present();
     },
-    move.concession && move.next ? contact + 1100 : reduced.matches ? 60 : contact + 620,
+    (reduced.matches ? 0 : contact) + 1100,
   );
 }
 choices.forEach((b, i) => {
@@ -315,7 +315,7 @@ function hud(distance: number, elapsed: number) {
       const draining =
         !reduced.matches &&
         swing &&
-        damage(swing.move) === (right ? 'opponent' : 'player') &&
+        swing.move.target === (right ? 'opponent' : 'player') &&
         i === life &&
         elapsed >= 0 &&
         elapsed < 320;
@@ -455,10 +455,7 @@ function arena(now: number) {
   }
   if (fight().name !== 'Mary' || attack?.move.prop === 'book' || bookDown) {
     rect('#221e1b', bookX, 28, 6, 12);
-    fallingBook(
-      bookX,
-      attack?.move.prop === 'book' ? age : punch && !attack.move.counter ? elapsed : bookDown ? Infinity : 0,
-    );
+    fallingBook(bookX, attack?.move.prop === 'book' ? age : punch ? elapsed : bookDown ? Infinity : 0);
   }
   experiment(c, fight().name, beat, t, attack?.move.prop, age);
   fighter(c, -d, 0);
@@ -466,8 +463,8 @@ function arena(now: number) {
   if (attack) {
     const move = attack.move;
     if (move.prop === 'scan' && elapsed < 25) traces(c, age);
-    const target = damage(move);
-    if (target || punch) impact(c, d, elapsed, target === 'player', punch || over());
+    const target = move.target;
+    impact(c, d, elapsed, target === 'player', punch || over());
   }
   c.restore();
   if (fight().name === 'Mary') {
@@ -538,17 +535,7 @@ function menu(now: number) {
     if (active)
       for (let j = 0; j < 5; j++) rect(player, 5 + j + Math.floor((age / 300) % 2), ty + 3 + j, 1, 9 - 2 * j);
     text(String(i + 1), 15, ty + 4, off ? '#766e61' : active ? player : edge, 8);
-    const comeback = used.has(i) && !off;
-    const reveal = comeback && !reduced.matches ? Math.floor(age / 12) * 6 : Infinity;
-    text(
-      label,
-      30,
-      ty,
-      off ? '#898172' : comeback && age < 550 ? gold : active ? player : paper,
-      0,
-      false,
-      reveal,
-    );
+    text(label, 30, ty, off ? '#898172' : active ? player : paper, 0);
   });
 }
 let last = 0;

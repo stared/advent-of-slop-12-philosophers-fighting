@@ -17,7 +17,7 @@ export function experiment(
   if (name === 'Nagel') {
     const ping = prop === 'echo' && age < 850;
     const dive = ping ? Math.sin((Math.PI * age) / 850) : 0;
-    const searching = beat === 'decoy' || beat === 'dinner';
+    const searching = beat === 'limit';
     const x = Math.round(Math.sin(t / 440) * (searching ? 11 : 5)),
       y = Math.round(50 + 3 * Math.sin(t / 230) + dive * 24 + (searching ? 7 : 0));
     if (ping)
@@ -43,8 +43,8 @@ export function experiment(
     }
     c.restore();
   } else if (name === 'Searle') {
-    const camera = beat === 'eyes' || beat === 'fire' || prop === 'eyes' || prop === 'fire';
-    const flame = beat === 'fire' || prop === 'fire';
+    const camera = beat === 'rules' || beat === 'simulation';
+    const flame = beat === 'simulation' || prop === 'fire';
     const slide = prop === 'letter' ? Math.round(Math.max(0, 1 - age / 650) * 32) : 0;
     box(ink, -18, 77, 36, 22);
     box('#72533d', -17, 78, 34, 19);

@@ -1,22 +1,22 @@
-// Named destinations let two arguments converge without forcing the same punchline.
-export type Prop = 'punch' | 'apple' | 'banana' | 'scan' | 'book' | 'light' | 'action';
+type Prop = 'punch' | 'apple' | 'banana' | 'scan' | 'book' | 'action';
 export type Move = {
   label: string;
   prop?: Prop;
   next?: string;
-  ending?: string;
+  concession?: string;
   counter?: string;
-  setup?: boolean;
   comeback?: Move;
 };
 type Beat = { line: string; moves: [Move, Move, Move] };
 type Fight = { name: string; beats: Record<string, Beat> };
-const hit = (label: string, next: string, prop?: Prop): Move => ({ label, next, prop });
-const probe = (label: string, next: string, prop?: Prop): Move => ({ label, next, prop, setup: true });
-const finish = (label: string, ending: string): Move => ({ label, ending });
-// A rebuttal costs a heart. Some open a new move in the spent slot.
-const miss = (label: string, counter: string, prop?: Prop): Move => ({ label, counter, prop });
-const parry = (label: string, counter: string, comeback: Move, prop?: Prop): Move => ({
+const probe = (label: string, next: string, prop?: Prop): Move => ({ label, next, prop });
+const score = (label: string, concession: string, next?: string, prop?: Prop): Move => ({
+  label,
+  concession,
+  next,
+  prop,
+});
+const miss = (label: string, counter: string, comeback?: Move, prop?: Prop): Move => ({
   label,
   counter,
   comeback,
@@ -26,106 +26,96 @@ function beat(line: string, ...moves: Beat['moves']): Beat {
   return { line, moves };
 }
 
+// The reply, not the destination in the dialogue, determines who takes damage.
+export function damage(move: Move) {
+  if (move.counter) return 'player';
+  if (move.concession) return 'opponent';
+  return null;
+}
+
 export const fights: Fight[] = [
   {
     name: 'Descartes',
     beats: {
       open: beat(
         'Mind and body are separate.',
-        hit('Punch Descartes.', 'jaw', 'punch'),
-        hit('Raise your hand.', 'hand'),
-        hit('How do you know?', 'doubt'),
+        probe('Punch Descartes.', 'jaw', 'punch'),
+        probe('Raise your hand.', 'hand'),
+        probe('Where do they meet?', 'gland'),
       ),
       jaw: beat(
         'OW! My jaw!',
-        parry('Punch again.', 'Same argument. Other cheek.', hit('Who felt both?', 'bridge'), 'punch'),
-        hit('Which part felt that?', 'bridge'),
-        probe('Still hurt if I miss?', 'flinch'),
-      ),
-      flinch: beat(
-        'I flinched before you hit me.',
-        hit('Who ordered the flinch?', 'reflex'),
-        miss('Fear proves a soul.', 'A knee jerks too. Two souls?'),
-        hit('Where did fear meet flesh?', 'gland'),
-      ),
-      hand: beat(
-        'There. My mind moved my hand.',
-        hit('Where did it push?', 'gland'),
-        probe('Now stop your heartbeat.', 'pulse'),
-        parry(
-          'So your hand thinks.',
-          'Does your pen write novels?',
-          hit('Where do you grip the arm?', 'gland'),
-        ),
-      ),
-      pulse: beat(
-        'Some things run themselves.',
-        miss('So it has its own mind.', 'Must every pump have a soul?'),
-        hit('Could thinking run itself?', 'machine'),
-        hit('What about a flinch?', 'reflex'),
-      ),
-      doubt: beat(
-        'I can doubt my body. My mind? Never.',
-        probe('Could this be a dream?', 'dream'),
-        hit('A masked man. Your tailor?', 'mask'),
-        parry('Then stop thinking.', 'I tried. That was a thought.', hit('Who had it?', 'thinker')),
-      ),
-      dream: beat(
-        'Even in a dream, I’m thinking.',
-        hit('Thinking proves a thinker?', 'thinker'),
-        miss('Wake up!', 'You first.'),
-        hit('Could a brain dream this?', 'machine'),
+        probe('Which part felt that?', 'bridge'),
+        probe('Can you move your hand?', 'hand'),
+        probe('Where did the pain cross?', 'gland'),
       ),
       bridge: beat(
         'My mind felt it. My jaw took it.',
-        parry(
+        miss(
           'So your mind has teeth.',
           'Does a toothache have teeth?',
-          finish('Does a thought need a soul?', 'I walked right into that one.'),
+          score('Does a thought need a soul?', 'I walked into that one.', 'doubt'),
         ),
-        finish('How did the hit cross over?', 'Through the pineal gland. Somehow.'),
+        score('How did the hit cross over?', 'Through the pineal gland. Somehow.', 'doubt'),
         probe('What if the jaw goes numb?', 'numb'),
       ),
       numb: beat(
         'Numb jaw. No pain. Still two things.',
-        finish('Where’s the connection?', 'The gland. That names it, I suppose.'),
+        probe('Where’s the connection?', 'gland'),
         miss('No pain means no mind.', 'I can still do geometry.'),
-        finish('Could a thought go numb?', 'That would put my soul on thin ice.'),
+        score('Could a thought go numb?', 'Then my soul would need its nerves.', 'doubt'),
+      ),
+      hand: beat(
+        'There. My mind moved my hand.',
+        probe('Where did it push?', 'gland'),
+        probe('Now stop your heartbeat.', 'pulse'),
+        miss(
+          'So your hand thinks.',
+          'Does your pen write novels?',
+          probe('Where do you grip the arm?', 'gland'),
+        ),
+      ),
+      pulse: beat(
+        'Some things run themselves.',
+        miss('So the heart thinks.', 'Must every pump have a soul?'),
+        score('Try saying no to a reflex.', 'I was about to. Automatically.', 'doubt'),
+        probe('Where does choice kick in?', 'gland'),
       ),
       gland: beat(
         'They meet in the pineal gland.',
-        finish('Which side is the gland on?', 'Body. Ah. Same problem, smaller.'),
-        finish('Where is easy. How?', 'I was hoping you’d settle for where.'),
+        score('Which side is the gland on?', 'Body. Ah. Same problem, smaller.', 'doubt'),
+        score('Where is easy. How?', 'I hoped you’d settle for where.', 'doubt'),
         miss('Then it houses the mind.', 'A meeting place isn’t a home.'),
       ),
-      reflex: beat(
-        'A reflex needs no mind.',
-        miss('So you felt nothing.', 'The flinch was free. The pain wasn’t.'),
-        finish('Try that with speech.', 'I was about to say no. Automatically.'),
-        finish('How much else runs solo?', 'You’re coming for my job, aren’t you?'),
-      ),
-      machine: beat(
-        'A machine can move. Can it think?',
-        finish('What test would it fail?', 'I’d ask it that. Wait.'),
-        miss('Only if it can talk.', 'Must a silent man be mindless?'),
-        finish('You just asked one.', 'Then I owe my clock an apology.'),
+      doubt: beat(
+        'I can doubt my body. My mind? Never.',
+        miss('Could this be a dream?', 'Even in a dream, I’m thinking.', probe('Who’s thinking?', 'thinker')),
+        probe('A masked man. Your tailor?', 'mask'),
+        probe('What proves you exist?', 'thinker'),
       ),
       mask: beat(
         'I know my tailor. Him? I’m not sure.',
-        parry(
-          'Remove the mask.',
-          'My tailor! I still owe him money.',
-          finish('One debt or two?', 'One. Please don’t tell him otherwise.'),
-          'action',
-        ),
-        finish('Does doubt make two men?', 'One man. Two ways to know him.'),
-        finish('Now try that with a brain.', 'Different doubts. Maybe one thing.'),
+        score('Remove the mask.', 'My tailor! One man, two doubts.', 'machine', 'action'),
+        miss('Then it can’t be him.', 'Since when does doubt decide?'),
+        score('Does doubt make two men?', 'One man. Two ways to know him.', 'machine'),
       ),
       thinker: beat(
-        'Of course! I think, therefore I am.',
-        finish('Where did “I” come from?', 'There’s thinking. The rest can wait.'),
+        'I think, therefore I am.',
+        score('Where did “I” come from?', 'There’s thinking. The rest can wait.', 'machine'),
         miss('You don’t exist.', 'Who are you arguing with?'),
-        finish('Does that make you a soul?', 'It proves I exist. I got ambitious.'),
+        score('Does that make you a soul?', 'It proves I exist. I got ambitious.', 'machine'),
+      ),
+      machine: beat(
+        'A machine can move. Can it think?',
+        probe('What test would it fail?', 'speech'),
+        miss('Only if it can talk.', 'Must a silent man be mindless?'),
+        score('You just asked one.', 'Then I owe my clock an apology.'),
+      ),
+      speech: beat(
+        'It could only repeat what it heard.',
+        miss('Teach it more words.', 'A larger echo is still an echo.'),
+        score('Ask it a new question.', 'It just asked me one.'),
+        score('Did you invent those words?', 'No. Just the order. Ah.'),
       ),
     },
   },
@@ -134,78 +124,66 @@ export const fights: Fight[] = [
     beats: {
       open: beat(
         'I know color physics. Never seen color.',
-        probe('Even your own brain?', 'brain'),
-        hit('Not even a sunset?', 'room'),
-        hit('Show her a blue banana.', 'banana', 'banana'),
-      ),
-      brain: beat(
-        'Every neuron. Every last spark.',
-        hit('Predict your first red.', 'predict'),
-        parry(
-          'Read her a textbook.',
-          'Check the cover. I wrote it.',
-          hit('What’s on the last page?', 'lastPage'),
-          'book',
-        ),
-        hit('What’s your lab like?', 'room'),
-      ),
-      lastPage: beat(
-        'A diagram of my first glimpse of red.',
-        hit('Show her a red apple.', 'prediction', 'apple'),
-        miss('Then you’ve seen red.', 'The diagram is in pencil.'),
-        hit('Show her a blue banana.', 'blue', 'banana'),
-      ),
-      room: beat(
-        'Only black and white. All my life.',
-        hit('Show her a red apple.', 'apple', 'apple'),
-        hit('Show her a blue banana.', 'blue', 'banana'),
-        miss('Turn up the brightness.', 'Now it’s VERY white.', 'light'),
+        probe('Show her a red apple.', 'apple', 'apple'),
+        probe('Can you predict red?', 'predict'),
+        probe('Show her a blue banana.', 'banana', 'banana'),
       ),
       predict: beat(
         'I know exactly how I’ll react.',
-        miss('Then act surprised.', 'I predicted you’d say that.'),
-        hit('Show her a red apple.', 'prediction', 'apple'),
-        hit('Show her a blue banana.', 'blue', 'banana'),
+        miss(
+          'Read her a textbook.',
+          'Check the cover. I wrote it.',
+          probe('Test her with an apple.', 'apple', 'apple'),
+          'book',
+        ),
+        probe('Show her a red apple.', 'apple', 'apple'),
+        probe('Show her a blue banana.', 'banana', 'banana'),
       ),
       banana: beat(
         'Blue! Nice try. Bananas are yellow.',
-        hit('How did you know?', 'blue'),
+        probe('How did you know?', 'blue'),
         miss('Bananas define yellow.', 'Even the green ones?'),
-        hit('But did blue surprise you?', 'surprise'),
+        score('Did blue surprise you?', 'I knew blue. I didn’t expect fruit.', 'skill'),
+      ),
+      blue: beat(
+        'My brain did what the theory said.',
+        score('What did physics miss?', 'Your taste in practical jokes.', 'skill'),
+        miss('So you’ve seen blue.', 'I predicted rain. Am I wet?'),
+        score('Could you spot my trick?', 'Yes. On my very first try.', 'skill'),
       ),
       apple: beat(
         'THAT’s red! I learned something.',
-        probe('A fact or a new skill?', 'skill'),
-        finish('Like “here” on a map?', 'Same map. Now I know where I am.'),
-        parry(
+        probe('A fact or a skill?', 'ability'),
+        score('Like “here” on a map?', 'Same map. Now I know where I am.', 'skill'),
+        miss(
           'You knew the wavelength.',
           'I know the word “kiss” too.',
-          finish('Is a kiss a fact?', 'Point taken. Some things you do.'),
+          score('Is a kiss a fact?', 'No. It’s something you do.', 'skill'),
         ),
       ),
-      skill: beat(
-        'I can pick out red. I also know red.',
+      ability: beat(
+        'I know what red looks like.',
         miss('Then name it.', 'Red. I could do that yesterday.'),
-        finish('What sentence did you add?', 'I keep pointing at the apple.'),
-        finish('Like knowing how to swim?', 'I did just get in the water.'),
+        score('What sentence did you add?', 'I keep pointing at the apple.', 'skill'),
+        score('Could you teach it in ink?', 'I’d have to show you.', 'skill'),
       ),
-      prediction: beat(
-        'Just as predicted. Still new to me.',
-        miss('Then nothing changed.', 'Yesterday I couldn’t picture it.'),
-        finish('A recipe isn’t a meal.', 'Same ingredients. First bite.'),
-        finish('New fact or first taste?', 'I knew what would happen. Now it has.'),
+      skill: beat(
+        'But now I can picture the color.',
+        score('Is picturing it a skill?', 'Yes. Knowing how, not knowing that.', 'gap'),
+        miss('So nothing changed.', 'Yesterday I couldn’t picture it.'),
+        score('Like knowing how to swim?', 'I did just get in the water.', 'gap'),
       ),
-      blue: beat(
-        'I knew which brain state meant blue.',
-        finish('So you could predict it?', 'Yes. You owe me a yellow banana.'),
-        miss('You just guessed.', 'Guessing takes less homework.'),
-        finish('Did you learn a new fact?', 'I caught your trick on the first try.'),
+      gap: beat(
+        'My books left out the experience.',
+        score('A recipe leaves out lunch.', 'And lunch is still physical.'),
+        probe('What did the books miss?', 'state'),
+        miss('Then physics is false.', 'Does a dry map disprove the sea?'),
       ),
-      surprise: beat(
-        'I knew blue. I didn’t expect fruit.',
-        miss('Surprise beats physics.', 'Surprise beats my expectations.'),
-        finish('So the surprise was edible.', 'Yes. Your banana, not your universe.'),
-        finish('What did physics miss?', 'Your taste in practical jokes.'),
+      state: beat(
+        'The feeling itself.',
+        miss('Feelings aren’t real.', 'Try telling that to a toothache.'),
+        score('New fact or first taste?', 'I knew what would happen. Now it has.'),
+        score('Can a map get wet for you?', 'I confused a description with the event.'),
       ),
     },
   },
@@ -214,77 +192,63 @@ export const fights: Fight[] = [
     beats: {
       open: beat(
         'Your zombie twin. Same brain. No feeling.',
-        hit('Does it report pain?', 'report'),
-        hit('Punch the zombie.', 'ouch', 'punch'),
+        probe('Does it report pain?', 'report'),
+        probe('Punch the zombie.', 'ouch', 'punch'),
         probe('Scan its brain.', 'scan', 'scan'),
       ),
       scan: beat(
         'Identical. Down to the last atom.',
-        hit('Scan it during a thought.', 'thought', 'scan'),
-        hit('Who checked the inside?', 'stipulate'),
-        miss('Check its pulse.', 'Same pulse. Even the skipped beat.', 'action'),
+        probe('Does it report pain?', 'report'),
+        score('Who checked the inside?', 'Nobody. I put that in by hand.', 'cause'),
+        miss('Then it must feel pain.', 'That’s what you have to prove.'),
       ),
       report: beat(
         'It says pain is awful. Just like you.',
-        hit('Does it think it feels?', 'belief'),
-        parry(
-          'Then it’s lying.',
-          'A lie needs intent. Does it have any?',
-          hit('Does it believe the lie?', 'belief'),
-        ),
-        hit('Why does it say that?', 'cause'),
+        probe('Does it think it feels?', 'belief'),
+        miss('Then it’s lying.', 'A lie needs intent.', probe('Does it believe the lie?', 'belief')),
+        probe('Why trust my report?', 'trust'),
       ),
       ouch: beat(
         'It yelled “OW!” Just like you.',
-        parry('Punch harder.', 'A louder “OW!” Same problem.', hit('What made it louder?', 'cause'), 'punch'),
-        hit('Why trust my “OW”?', 'trust'),
-        hit('Does it believe that cry?', 'belief'),
-      ),
-      thought: beat(
-        'Same scan. Same thought. No feeling.',
-        miss('Must be a broken scanner.', 'You built it.'),
-        hit('What explains its report?', 'cause'),
-        hit('How could you ever tell?', 'trust'),
-      ),
-      stipulate: beat(
-        'I defined it that way. Just imagine it.',
-        hit('Imagine a square circle.', 'possible'),
-        hit('How do I know I’m real?', 'trust'),
-        miss('If I can, it exists.', 'Picture a unicorn. Now find one.'),
+        miss('So it must feel pain.', 'A smoke alarm can scream.'),
+        probe('Why trust my “OW”?', 'trust'),
+        probe('Does it believe that cry?', 'belief'),
       ),
       belief: beat(
         'It’s convinced it feels pain.',
+        score('What if I’m the zombie?', 'You’d ask exactly that.', 'cause'),
         probe('What could convince it?', 'proof'),
-        finish('What if I’m the zombie?', 'You’d ask exactly that.'),
-        miss('Give it a painkiller.', 'It says thanks. Now what?', 'action'),
+        miss('Give it a painkiller.', 'It says thanks. What did that prove?', undefined, 'action'),
       ),
       proof: beat(
         'No physical test could settle it.',
-        finish('So why trust my verdict?', 'I may have just disqualified myself.'),
-        finish('Even from the inside?', 'Its inner speech matches yours too.'),
+        score('So why trust my verdict?', 'I just ruled out my own test.', 'cause'),
+        probe('Even from the inside?', 'trust'),
         miss('So zombies are impossible.', 'Untestable. Quite a different word.'),
-      ),
-      cause: beat(
-        'Its brain makes it say “I feel pain.”',
-        miss('Teach it a new line.', 'It’s already learned yours.', 'action'),
-        finish('What makes me say it?', 'Your brain. I see the trap.'),
-        finish('What work does pain do?', 'None for the report. That’s awkward.'),
       ),
       trust: beat(
         'You know from the inside.',
-        finish('My twin says that too.', 'And it can write my whole book.'),
-        finish('Would I notice a swap?', 'You’d both swear you were the real one.'),
-        parry(
-          'I have a better beard.',
-          'Identical. Even the crumbs.',
-          finish('Which one enjoyed lunch?', 'I can’t tell. You both tipped.'),
-        ),
+        score('My twin says that too.', 'It could write my whole book.', 'cause'),
+        score('Would I notice a swap?', 'You’d both swear you were the real one.', 'cause'),
+        miss('Then ask it.', 'Would you trust its answer?'),
+      ),
+      cause: beat(
+        'Its brain makes it say “I feel pain.”',
+        miss('Its words mean nothing.', 'It uses them exactly as you do.'),
+        score('What makes me say it?', 'Your brain. I see the trap.', 'possible'),
+        score('What work does pain do?', 'None for the report. That’s awkward.', 'possible'),
       ),
       possible: beat(
+        'Still, I can imagine a zombie.',
+        probe('Imagine a square circle.', 'circle'),
+        score('Can you picture the lack?', 'Only the outside. I take your point.'),
+        miss('Then it exists.', 'Picture a unicorn. Now find one.'),
+      ),
+      circle: beat(
         'A square circle is a contradiction.',
         miss('Draw one.', 'A bad sketch proves nothing.'),
-        finish('Can you picture my twin?', 'Only the outside. I take your point.'),
-        finish('Prove your twin isn’t one.', 'Possible in words. In worlds? Harder.'),
+        score('Prove your twin isn’t one.', 'Possible in words. In worlds? Harder.'),
+        score('What makes yours possible?', 'I owe you more than a picture.'),
       ),
     },
   },

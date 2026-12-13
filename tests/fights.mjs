@@ -1,8 +1,6 @@
-// Run with node --test tests/fights.mjs (Node 22.18+).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fights } from '../src/fights.ts';
-
+import { fights, damage } from '../src/fights.ts';
 function checkText(text, choice = false) {
   assert.match(text, /^[A-Za-z ?!.,’“”]+$/);
   if (choice) assert.ok(text.length <= 27, text);
@@ -12,12 +10,14 @@ function checkText(text, choice = false) {
 }
 
 for (const fight of fights)
-  test(fight.name + ' has reachable, playable branches that fit the narrowest phone', () => {
-    const reached = new Set();
-    const endings = new Set();
-    let losses = 0;
-    function visit(id, hp = 3, enemy = 3, spent = [], depth = 0) {
-      assert.ok(depth < 12, 'Unexpected loop at ' + id);
+  test(fight.name + ' has reachable routes and three distinct scoring exchanges', () => {
+    const reached = new Set(),
+      visited = new Set();
+    let losses = 0,
+      wins = 0;
+    function visit(id, hp = 3, enemy = 3, spent = []) {
+      const key = [id, hp, enemy, ...spent].join('/');
+      if (visited.has(key)) return;
       const beat = fight.beats[id];
       assert.ok(beat, id);
       reached.add(id);
@@ -30,24 +30,30 @@ for (const fight of fights)
       for (const [i, m] of moves.entries()) {
         if (!m) continue;
         checkText(m.label, true);
-        assert.equal([m.counter, m.ending, m.next].filter(Boolean).length, 1);
-        if (m.counter) {
+        const target = damage(m);
+        if (target === 'player') {
           checkText(m.counter);
           if (hp === 1) losses++;
-          else visit(id, hp - 1, enemy, [...spent, i], depth + 1);
-        } else if (m.ending) {
-          assert.equal(enemy, 1, m.ending);
-          checkText(m.ending);
-          endings.add(m.ending);
-        } else {
-          assert.ok(m.setup || enemy > 1, m.label);
-          visit(m.next, hp, enemy - (m.setup ? 0 : 1), [], depth + 1);
-        }
+          else visit(id, hp - 1, enemy, [...spent, i]);
+        } else if (target === 'opponent') {
+          checkText(m.concession);
+          if (enemy === 1) {
+            assert.equal(m.next, undefined);
+            wins++;
+          } else visit(m.next, hp, enemy - 1);
+        } else visit(m.next, hp, enemy);
       }
+      visited.add(key);
     }
     visit('open');
     assert.equal(reached.size, Object.keys(fight.beats).length);
-    assert.ok(losses > 0);
-    assert.ok(endings.size >= 6);
-    console.log(fight.name, reached.size, 'exchanges', endings.size, 'endings');
+    assert.ok(losses > 0 && wins > 0);
   });
+test('Eliciting the cogito is neutral. Challenging the inference scores.', () => {
+  const { doubt, thinker } = fights[0].beats;
+  const toCogito = doubt.moves.find((m) => m.next === 'thinker');
+  assert.ok(toCogito);
+  assert.equal(damage(toCogito), null);
+  assert.equal(damage(thinker.moves[2]), 'opponent');
+  assert.equal(damage(thinker.moves[1]), 'player');
+});

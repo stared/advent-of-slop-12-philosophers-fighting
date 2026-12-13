@@ -4,7 +4,7 @@ import './style.css';
 import { backdrop, fighter } from './art';
 import { impact, traces } from './impact';
 
-import { fights, type Move } from './fights';
+import { damage, fights, type Move } from './fights';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML =
@@ -144,7 +144,7 @@ function lines() {
 const speech = () => reply || current().line;
 let continued = false;
 function present() {
-  continued = !!swing && !reduced.matches;
+  continued = !!swing && !swing.move.concession && !reduced.matches;
   shownAt = performance.now();
   busy = false;
   swing = undefined;
@@ -209,9 +209,11 @@ function choose(i: number) {
   selected = i;
   busy = true;
   const read = move.prop ? (move.prop === 'scan' ? 650 : 330) : Math.max(740, 42 * move.label.length);
-  // A counter lands as the opponent delivers the retort.
-  const contact = read + (move.counter ? 240 : 0);
-  const answer = move.counter ? read : contact + 210;
+  const target = damage(move);
+  const response = move.concession ?? move.counter;
+  // Let the player read the line that earns a hit before removing the heart.
+  const answer = read;
+  const contact = read + (response ? response.length * 13 + 80 : 0);
   const action: Attack = (swing = { move, time: performance.now(), contact, answer });
   const after = (ms: number, fn: () => void) =>
     setTimeout(
@@ -224,24 +226,21 @@ function choose(i: number) {
   if (punch) tone(95, 480, 0.26);
   else if (move.prop === 'scan') tone(140, 920, 0.58);
   else tone(310, 255, 0.07);
-  if (move.counter)
-    after(answer, () => {
-      reply = move.counter!;
-    });
-  after(contact, () => {
+  after(answer, () => {
     if (move.next) {
       beat = move.next;
-      reply = '';
       used.clear();
-    } else if (move.ending) reply = move.ending;
+    }
+    reply = response ?? '';
     if (move.prop === 'apple' || move.prop === 'banana') fruit = move.prop;
     if (punch || move.prop === 'book') bookDown = true;
-    if (move.counter) {
-      hp--;
-      used.add(i);
-    } else if (!move.setup) enemy--;
-    if (move.setup) tone(380, 525, 0.1);
-    else impactSound(punch || over());
+    if (move.counter) used.add(i);
+    if (move.concession) app.querySelector('.sr')!.textContent = fight().name + ': ' + move.concession;
+  });
+  after(contact, () => {
+    if (target === 'player') hp--;
+    if (target === 'opponent') enemy--;
+    if (target || punch) impactSound(punch || over());
   });
   if (punch) {
     after(contact + 395, () => tone(95, 38, 0.07));
@@ -251,9 +250,10 @@ function choose(i: number) {
     () => {
       if (swing !== action) return;
       if (over()) tone(hp ? 360 : 210, hp ? 850 : 55, 0.45);
+      if (move.concession && move.next) reply = '';
       present();
     },
-    reduced.matches ? 60 : contact + 760,
+    move.concession && move.next ? contact + 1100 : reduced.matches ? 60 : contact + 620,
   );
 }
 choices.forEach((b, i) => {
@@ -307,8 +307,7 @@ function hud(distance: number, elapsed: number) {
       const draining =
         !reduced.matches &&
         swing &&
-        !swing.move.setup &&
-        !swing.move.counter === right &&
+        damage(swing.move) === (right ? 'opponent' : 'player') &&
         i === life &&
         elapsed >= 0 &&
         elapsed < 320;
@@ -458,11 +457,8 @@ function arena(now: number) {
   if (attack) {
     const move = attack.move;
     if (move.prop === 'scan' && elapsed < 25) traces(c, age);
-    if (move.prop === 'light' && elapsed < 0) {
-      c.fillStyle = 'rgba(255,255,255,.36)';
-      c.fillRect(-160, 0, 320, 100);
-    }
-    if (!move.setup) impact(c, d, elapsed, !!move.counter, punch || over());
+    const target = damage(move);
+    if (target || punch) impact(c, d, elapsed, target === 'player', punch || over());
   }
   c.restore();
   if (stage === 1) {

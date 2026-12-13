@@ -2,7 +2,7 @@
 
 [Play Mortal Qualia](https://stared.github.io/advent-of-slop-12-philosophers-fighting/) · [Advent of AI Slop](https://advent-of-slop.quesma.com), day 12
 
-As Daniel Dennett, fight Descartes, Mary and Chalmers. Land three hits before you take three. Pick a move by tapping, pressing 1–3, or using the arrow keys and Enter. A knockout lets you retry the current bout. Some questions open a branch without costing either side a heart. A comeback can replace a move after an opponent counters it.
+As Daniel Dennett, fight Descartes, Mary and Chalmers. Land three hits before you take three. Pick a move by tapping, pressing 1–3, or using the arrow keys and Enter. A knockout lets you retry the current bout. A concession costs your opponent a heart. A counter costs you one. Questions and physical demonstrations can set up the next move for free.
 
 ## Sources
 

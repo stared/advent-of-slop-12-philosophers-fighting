@@ -1,0 +1,44 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #101213;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding-top: 32px;
+}
+main {
+  position: relative;
+  touch-action: manipulation;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+button {
+  position: absolute;
+  cursor: pointer;
+  opacity: 0;
+  border: none;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+advent-badge {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}

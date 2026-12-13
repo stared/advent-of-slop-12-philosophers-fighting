@@ -2,7 +2,7 @@
 
 [Play Mortal Qualia](https://stared.github.io/advent-of-slop-12-philosophers-fighting/) · [Advent of AI Slop](https://advent-of-slop.quesma.com), day 12
 
-As Daniel Dennett, fight Descartes, Mary and Chalmers. Land three hits before you take three. Pick a move by tapping, pressing 1–3, or using the arrow keys and Enter. A knockout lets you retry the current bout.
+As Daniel Dennett, fight Descartes, Mary and Chalmers. Land three hits before you take three. Pick a move by tapping, pressing 1–3, or using the arrow keys and Enter. A knockout lets you retry the current bout. Some questions open a branch without costing either side a heart. A comeback can replace a move after an opponent counters it.
 
 ## Sources
 
@@ -15,3 +15,5 @@ The dialogue is fictional. The fights draw on [dualism](https://plato.stanford.e
 Codex with GPT-6 wrote the TypeScript and drew the game on a low-resolution canvas. Exact token usage was unavailable. The game runs entirely in the browser.
 
 Run `pnpm install`, then `pnpm dev`. Use `pnpm build` to typecheck and build for GitHub Pages.
+
+Run `node --test tests/fights.mjs` with Node 22.18 or newer to check every dialogue route and the narrowest phone layout.

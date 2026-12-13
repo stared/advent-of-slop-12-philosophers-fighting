@@ -2,8 +2,9 @@ import '@fontsource/press-start-2p/latin-400.css';
 import { lettering } from './letters';
 import './style.css';
 import { backdrop, fighter } from './art';
+import { impact, traces } from './impact';
 
-import { fights } from './fights';
+import { fights, type Move } from './fights';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML =
@@ -108,20 +109,28 @@ buttons[0]!.onclick = () => {
   tone(300, 600);
 };
 let stage = 0,
-  beat = 0,
+  beat = 'open',
   hp = 3,
   enemy = 3,
   selected = 0,
   shownAt = 0,
   reply = '',
   busy = false;
-let swing:
-  | { time: number; spoken: boolean; contact: number; success: boolean; label: string; labels: string[] }
-  | undefined;
+type Attack = {
+  time: number;
+  contact: number;
+  answer: number;
+  move: Move;
+};
+let swing: Attack | undefined;
 let scene = backdrop(0);
-
-let punchRoute = false;
+let fruit: 'apple' | 'banana' | undefined;
+let bookDown = false;
 const used = new Set<number>();
+const available = (i: number) => {
+  const move = current().moves[i]!;
+  return used.has(i) ? move.comeback : move;
+};
 const fight = () => fights[stage]!;
 const current = () => fight().beats[beat]!;
 const over = () => hp === 0 || enemy === 0;
@@ -130,11 +139,9 @@ const intermission = 2100;
 function lines() {
   if (advancing()) return [];
   if (over()) return [hp === 0 ? 'Retry fight' : 'Play again'];
-  return current()
-    .slice(1)
-    .map((move) => move[0] as string);
+  return current().moves.map((m, i) => available(i)?.label ?? m.label);
 }
-const speech = () => reply || (enemy === 0 ? fight().outro : current()[0]);
+const speech = () => reply || current().line;
 let continued = false;
 function present() {
   continued = !!swing && !reduced.matches;
@@ -148,9 +155,10 @@ function present() {
       if (shownAt === win && advancing()) start(stage + 1);
     }, intermission);
   }
-  selected = 0;
-  while (used.has(selected)) selected++;
-  app.querySelector('.sr')!.textContent = fight().name + ': ' + speech();
+  selected = !over() && used.has(selected) && available(selected) ? selected : 0;
+  while (!over() && !available(selected)) selected++;
+  app.querySelector('.sr')!.textContent =
+    fight().name + ': ' + speech() + ' Dennett ' + hp + ', ' + fight().name + ' ' + enemy + '.';
   const labels = lines();
   if (endMenu !== over()) {
     endMenu = over();
@@ -158,14 +166,15 @@ function present() {
   }
   choices.forEach((b, i) => {
     b.hidden = !labels[i];
-    b.disabled = used.has(i);
+    b.disabled = !over() && !available(i);
     b.textContent = labels[i] || '';
   });
 }
 function start(level: number) {
   stage = level;
-  punchRoute = false;
-  beat = 0;
+  fruit = undefined;
+  bookDown = false;
+  beat = 'open';
   hp = enemy = 3;
   reply = '';
   used.clear();
@@ -173,64 +182,78 @@ function start(level: number) {
   present();
 }
 buttons[1]!.onclick = () => start(0);
+function impactSound(heavy: boolean) {
+  if (!audio || !sound) return;
+  const seconds = heavy ? 0.19 : 0.09;
+  const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * seconds), audio.sampleRate);
+  const samples = buffer.getChannelData(0);
+  let prev = 0;
+  for (let i = 0; i < samples.length; i++) {
+    prev = prev * 0.55 + (Math.random() - 0.5) * 0.45;
+    samples[i] = prev * (1 - i / samples.length) ** 4;
+  }
+  const noise = audio.createBufferSource();
+  noise.buffer = buffer;
+  noise.connect(audio.destination);
+  noise.start();
+  tone(heavy ? 125 : 230, 36, heavy ? 0.24 : 0.12);
+}
 function choose(i: number) {
-  if (busy || used.has(i) || !lines()[i]) return;
+  if (busy || !lines()[i]) return;
   if (over()) {
     start(hp === 0 ? stage : 0);
     return;
   }
-  const [label, next] = current()[i + 1] as [string, string | number];
+  const move = available(i);
+  if (!move) return;
   selected = i;
   busy = true;
-  reply = '';
-  const spoken = !/^(Punch|Arm wrestle|Show her|Describe|Check its|Scan its|Ask if|Turn up)/.test(label);
-  const contact = spoken ? Math.max(620, 36 * label.length) : 310;
-  const action = (swing = {
-    spoken,
-    contact,
-    time: performance.now(),
-    success: typeof next === 'number',
-    label,
-    labels: lines(),
+  const read = move.prop ? (move.prop === 'scan' ? 650 : 330) : Math.max(740, 42 * move.label.length);
+  // A counter lands as the opponent delivers the retort.
+  const contact = read + (move.counter ? 240 : 0);
+  const answer = move.counter ? read : contact + 210;
+  const action: Attack = (swing = { move, time: performance.now(), contact, answer });
+  const after = (ms: number, fn: () => void) =>
+    setTimeout(
+      () => {
+        if (swing === action) fn();
+      },
+      reduced.matches ? 0 : ms,
+    );
+  const punch = move.prop === 'punch';
+  if (punch) tone(95, 480, 0.26);
+  else if (move.prop === 'scan') tone(140, 920, 0.58);
+  else tone(310, 255, 0.07);
+  if (move.counter)
+    after(answer, () => {
+      reply = move.counter!;
+    });
+  after(contact, () => {
+    if (move.next) {
+      beat = move.next;
+      reply = '';
+      used.clear();
+    } else if (move.ending) reply = move.ending;
+    if (move.prop === 'apple' || move.prop === 'banana') fruit = move.prop;
+    if (punch || move.prop === 'book') bookDown = true;
+    if (move.counter) {
+      hp--;
+      used.add(i);
+    } else if (!move.setup) enemy--;
+    if (move.setup) tone(380, 525, 0.1);
+    else impactSound(punch || over());
   });
-  const punch = action.success && label.startsWith('Punch');
   if (punch) {
-    tone(115, 390, 0.26);
-    for (const [delay, hz] of [
-      [contact, 180],
-      [contact + 395, 95],
-      [contact + 535, 70],
-    ] as const) {
-      setTimeout(() => {
-        if (swing === action) tone(hz, 38, 0.07);
-      }, delay);
-    }
-  } else tone(310, 255, 0.07);
-  setTimeout(
-    () => {
-      if (swing !== action) return;
-      if (typeof next === 'number') {
-        if (stage === 0 && beat === 0) punchRoute = next === 1;
-        enemy--;
-        beat = next;
-        used.clear();
-        tone(150, 35, 0.23);
-      } else {
-        hp--;
-        used.add(i);
-        reply = next;
-        tone(90, 22, 0.25);
-      }
-    },
-    reduced.matches ? 0 : contact,
-  );
+    after(contact + 395, () => tone(95, 38, 0.07));
+    after(contact + 535, () => tone(70, 38, 0.07));
+  }
   setTimeout(
     () => {
       if (swing !== action) return;
       if (over()) tone(hp ? 360 : 210, hp ? 850 : 55, 0.45);
       present();
     },
-    reduced.matches ? 60 : contact + 640,
+    reduced.matches ? 60 : contact + 760,
   );
 }
 choices.forEach((b, i) => {
@@ -250,7 +273,7 @@ document.addEventListener('keydown', (e) => {
     const n = lines().length;
     do {
       selected = (selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-    } while (used.has(selected));
+    } while (!over() && !available(selected));
     choices[selected]!.focus();
     tone(450, 400, 0.04);
   }
@@ -269,21 +292,33 @@ function hud(distance: number, elapsed: number) {
     const life = right ? enemy : hp;
     const light = right ? '#edb08e' : player;
     const nameY = sceneY + 104;
-    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[0,2]] as const)
-      text(name,x+dx,nameY+dy,'#110f0d',8,true);
-    text(name,x,nameY,light,8,true);
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+      [0, 2],
+    ] as const)
+      text(name, x + dx, nameY + dy, '#110f0d', 8, true);
+    text(name, x, nameY, light, 8, true);
     const left = right ? width - 18 : 9;
     for (let i = 0; i < 3; i++) {
       const heartY = sceneY + 40 + i * 13;
-      const draining = swing?.success === right && i === life && elapsed >= 0 && elapsed < 320;
+      const draining =
+        !reduced.matches &&
+        swing &&
+        !swing.move.setup &&
+        !swing.move.counter === right &&
+        i === life &&
+        elapsed >= 0 &&
+        elapsed < 320;
       const fill = i < life ? 8 : draining ? Math.ceil(8 * (1 - elapsed / 320)) : 0;
       const rows = [
         0b011101110, 0b111111111, 0b111111111, 0b111111111, 0b011111110, 0b001111100, 0b000111000,
         0b000010000,
       ];
-      rows.forEach((bits,y)=>{
-        for(let j=0;j<9;j++)
-          if(bits & (1<<j))rect('#141210',left+j-1,heartY+y-1,3,3);
+      rows.forEach((bits, y) => {
+        for (let j = 0; j < 9; j++) if (bits & (1 << j)) rect('#141210', left + j - 1, heartY + y - 1, 3, 3);
       });
       rows.forEach((bits, y) => {
         for (let j = 0; j < 9; j++)
@@ -301,6 +336,19 @@ function hud(distance: number, elapsed: number) {
             rect(color, left + j, heartY + y, 1, 1);
           }
       });
+      if (draining) {
+        for (let j = 0; j < 9; j++) {
+          const a = j * 2.4,
+            radius = 4 + elapsed / 22;
+          rect(
+            light,
+            left + 4 + Math.round(Math.cos(a) * radius),
+            heartY + 4 + Math.round(Math.sin(a) * radius),
+            2,
+            2,
+          );
+        }
+      }
       if (fill === 8) rect('#fff4d8', left + 1, heartY + 1, 2, 1);
     }
   }
@@ -351,13 +399,24 @@ function fallingBook(x: number, ms: number) {
       rect(cover ? '#572d20' : b === -10 ? '#d2b37d' : '#ac9575', px + u, py + y, 1, 1);
     }
 }
-function apple(cx: number, ms: number) {
+function drawFruit(cx: number, ms: number, kind: 'apple' | 'banana') {
   const phase = Math.min(1, Math.max(0, ms / 370));
   const bounce = Math.max(0, 1 - Math.abs(ms - 460) / 90);
   const x = cx - Math.round((1 - phase) * 23);
   const y =
     top + (small ? 16 : 0) + 84 - Math.round(22 * (1 - phase) + 48 * phase * (1 - phase) + 6 * bounce);
   rect(ink, x - 9, top + (small ? 16 : 0) + 97, 18, 2);
+  if (kind === 'banana') {
+    for (let i = -13; i <= 13; i++) {
+      const bend = Math.floor((i - 2) ** 2 / 18);
+      const thick = 2 + Math.floor((13 - Math.abs(i)) * 0.44);
+      rect(ink, x + i, y + 12 - bend - thick, 1, thick + 2);
+      rect('#3150c3', x + i, y + 13 - bend - thick, 1, thick);
+      rect('#81cdff', x + i, y + 13 - bend - thick, 1, 1);
+    }
+    rect('#3d3224', x - 14, y - 5, 2, 5);
+    return;
+  }
   rect(ink, x - 7, y, 14, 14);
   rect(ink, x - 9, y + 3, 18, 8);
   rect('#912b23', x - 6, y + 1, 12, 12);
@@ -374,7 +433,7 @@ function arena(now: number) {
   const age = swing ? now - swing.time : Infinity;
   const attack = reduced.matches ? undefined : swing;
   const elapsed = age - (swing?.contact ?? 0);
-  const punch = attack && attack.success && attack.label.startsWith('Punch');
+  const punch = attack?.move.prop === 'punch';
   const bookX = small ? 73 : 99;
   c.save();
   c.beginPath();
@@ -387,38 +446,23 @@ function arena(now: number) {
     const y = 77 - ((j * 11 + Math.floor(t / 180)) % 47);
     rect('#e2d4b8', x, y, 1, 1);
   }
-  if (stage !== 1) {
-    const fallen =
-      stage === 0 ? beat === 1 || beat === 3 || (beat === -1 && punchRoute) : beat === 2 || beat === -1;
+  if (stage !== 1 || attack?.move.prop === 'book' || bookDown) {
     rect('#221e1b', bookX, 28, 6, 12);
-    fallingBook(bookX, punch ? elapsed : fallen ? Infinity : 0);
+    fallingBook(
+      bookX,
+      attack?.move.prop === 'book' ? age : punch && !attack.move.counter ? elapsed : bookDown ? Infinity : 0,
+    );
   }
   fighter(c, -d, 0);
   fighter(c, d, stage + 1);
-  if (punch && elapsed >= 0 && elapsed < 310) {
-    // A short held contact mark, then splinters radiate from the jaw.
-    const x = d - 10,
-      y = 54;
-    if (elapsed < 95) {
-      for (let j = -9; j <= 9; j++) {
-        const w = 10 - Math.abs(j);
-        rect(paper, x - w, y + j, w * 2, 1);
-      }
+  if (attack) {
+    const move = attack.move;
+    if (move.prop === 'scan' && elapsed < 25) traces(c, age);
+    if (move.prop === 'light' && elapsed < 0) {
+      c.fillStyle = 'rgba(255,255,255,.36)';
+      c.fillRect(-160, 0, 320, 100);
     }
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.4;
-      const length = i % 2 ? 7 : 15;
-      for (let j = Math.floor(elapsed / 20); j < length; j++) {
-        const radius = 4 + j + Math.floor(elapsed / 14);
-        rect(
-          j < 6 ? paper : gold,
-          x + Math.round(Math.cos(a) * radius),
-          y + Math.round(Math.sin(a) * radius),
-          2,
-          2,
-        );
-      }
-    }
+    if (!move.setup) impact(c, d, elapsed, !!move.counter, punch || over());
   }
   c.restore();
   if (stage === 1) {
@@ -426,8 +470,7 @@ function arena(now: number) {
       p = pixels.data;
     for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i]! + p[i + 1]! + p[i + 2]!) / 3;
     c.putImageData(pixels, 0, top);
-    if (beat === 2 || enemy === 0)
-      apple(center, attack && attack.label.includes('apple') ? elapsed : Infinity);
+    if (fruit) drawFruit(center, attack?.move.prop === fruit ? elapsed : Infinity, fruit);
   }
   hud(d, elapsed);
   if (!busy && over()) {
@@ -471,11 +514,11 @@ function menu(now: number) {
     h = small ? 29 : 17;
   if (swing) {
     const elapsed = now - swing.time;
-    if (elapsed < swing.contact + 120) {
-      if (swing.spoken) bubble(swing.label, false, elapsed);
+    if (elapsed < swing.answer) {
+      if (!swing.move.prop) bubble(swing.move.label, false, elapsed);
       return;
     }
-    bubble(speech(), true, elapsed - swing.contact - 120);
+    bubble(speech(), true, elapsed - swing.answer);
     return;
   }
   const line = speech();
@@ -485,13 +528,22 @@ function menu(now: number) {
     if (age < (continued ? 0 : Math.min(350, line.length * 12)) + i * 65) return;
     const yy = m + h * (i + (over() ? 1 : 0)),
       active = selected === i,
-      off = busy ? !active : used.has(i);
+      off = !over() && !available(i);
     const ty = yy + Math.floor((h - 15) / 2);
     if (active)
-      for (let j = 0; j < 5; j++)
-        rect(player, 5 + j + Math.floor((age / 300) % 2), ty + 3 + j, 1, 9 - 2 * j);
+      for (let j = 0; j < 5; j++) rect(player, 5 + j + Math.floor((age / 300) % 2), ty + 3 + j, 1, 9 - 2 * j);
     text(String(i + 1), 15, ty + 4, off ? '#766e61' : active ? player : edge, 8);
-    text(label, 30, ty, off ? '#898172' : active ? player : paper);
+    const comeback = used.has(i) && !off;
+    const reveal = comeback && !reduced.matches ? Math.floor(age / 12) * 6 : Infinity;
+    text(
+      label,
+      30,
+      ty,
+      off ? '#898172' : comeback && age < 550 ? gold : active ? player : paper,
+      0,
+      false,
+      reveal,
+    );
   });
 }
 let last = 0;
